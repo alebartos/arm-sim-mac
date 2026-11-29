@@ -156,6 +156,14 @@ public final class CPU {
 
     /// Cycles of the last executed instruction (exception entry overlaps it), 0 after an exception entry.
     var lastInstructionCycles: UInt64 = 0
+    /// The last instruction wrote the PC / was SDIV or UDIV (exception entry timing).
+    var lastInstructionBranched = false
+    var lastInstructionReturned = false
+    var lastInstructionDivided = false
+    /// An exception was pending (but could not be taken) before the last instruction: no overlap on entry.
+    var pendingBeforeInstruction = false
+    /// The last exception return found another exception to take: its entry is already counted.
+    var tailChaining = false
 
     deinit {
         r.base.deallocate()
@@ -248,6 +256,11 @@ public final class CPU {
         coverageHigh = [:]
         deviceDebt = 0
         deviceHorizon = 0
+        tailChaining = false
+        pendingBeforeInstruction = false
+        lastInstructionCycles = 0
+        lastInstructionBranched = false
+        lastInstructionDivided = false
         system.resetState()
         cycles = 0
         instructionCount = 0
@@ -325,6 +338,7 @@ public final class CPU {
 
         let before = cycles
         let sysTickWasOn = system.sysTickCSR & 1 != 0
+        pendingBeforeInstruction = system.anyPending
         do {
             try executeInstruction()
         } catch let fault as CPUFault {
@@ -450,6 +464,9 @@ public final class CPU {
         if _slowPath(branchTaken) && pendingExceptionReturn == nil { cost &+= 2 }
         cycles &+= cost
         lastInstructionCycles = cost
+        lastInstructionBranched = branchTaken
+        lastInstructionReturned = false
+        lastInstructionDivided = is32 && hw1 & 0xFFD0 == 0xFB90 && executes
         instructionCount &+= 1
         if let excReturn = pendingExceptionReturn {
             pendingExceptionReturn = nil
@@ -471,8 +488,9 @@ public final class CPU {
             switch hw1 >> 11 {
             case 0...8: return 1                                // shifts, add/sub/mov/cmp, data processing, hi regs, BX
             case 0x09...0x13: return 2                          // LDR literal, load / store single
-            case 0x16, 0x17:                                    // miscellaneous: PUSH / POP (+LR/PC) 1+N
-                return hw1 & 0xFE00 == 0xB400 || hw1 & 0xFE00 == 0xBC00 ? 1 + UInt64((hw1 & 0x1FF).nonzeroBitCount) : 1
+            case 0x16, 0x17:                                    // miscellaneous: PUSH / POP (+LR/PC) 1+N, CPSIE/CPSID 2
+                if hw1 & 0xFE00 == 0xB400 || hw1 & 0xFE00 == 0xBC00 { return 1 + UInt64((hw1 & 0x1FF).nonzeroBitCount) }
+                return hw1 & 0xFFE8 == 0xB660 ? 2 : 1
             case 0x18, 0x19: return 1 + UInt64((hw1 & 0xFF).nonzeroBitCount)   // STM / LDM
             default: return 1                                   // ADR, ADD SP, B<c>, SVC, B
             }

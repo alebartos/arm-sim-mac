@@ -196,8 +196,13 @@ public final class LPCTimer: WordDevice, ClockedDevice {
     public private(set) var matchControl: UInt32 = 0    // MCR
     public private(set) var match = [UInt32](repeating: 0, count: 4)
     private var other: [UInt32: UInt32] = [:]
+    /// Processor clocks into the current PCLK period, counted from the end of the store that enabled the timer
+    /// (µVision: TC advances 4, 8, ... clocks after it with PCLK = CCLK/4).
     private var accumulator: UInt64 = 0
     private var resetOnNextCount = false
+    /// Match interrupts found at TC == MRn, raised on the next count (as µVision does).
+    private var deferredInterrupts: UInt32 = 0
+    private var enabling = false
 
     init(index: Int, irq: Int, clock: LPCPeripheralClock) {
         self.index = index
@@ -224,8 +229,11 @@ public final class LPCTimer: WordDevice, ClockedDevice {
         switch offset {
         case 0x00: interruptFlags &= ~(value & mask)
         case 0x04:
+            let wasRunning = running
             timerControl = merge(timerControl, value, mask) & 3
-            if timerControl & 2 != 0 { counter = 0; prescaleCounter = 0; accumulator = 0 }
+            // The cycles of the enabling store itself do not count (µVision).
+            if running && !wasRunning { enabling = true; accumulator = 0 }
+            if timerControl & 2 != 0 { counter = 0; prescaleCounter = 0 }
         case 0x08: counter = merge(counter, value, mask)
         case 0x0C: prescale = merge(prescale, value, mask)
         case 0x10: prescaleCounter = merge(prescaleCounter, value, mask)
@@ -249,7 +257,10 @@ public final class LPCTimer: WordDevice, ClockedDevice {
     }
 
     public func tick(_ cycles: UInt64) {
-        guard running else { return }
+        guard running && !enabling else {
+            enabling = false
+            return
+        }
         accumulator += cycles
         var ticks = accumulator / divider
         accumulator %= divider
@@ -263,7 +274,7 @@ public final class LPCTimer: WordDevice, ClockedDevice {
             ticks -= toIncrement
             prescaleCounter = 0
             // Skip increments that cannot hit a match.
-            if !resetOnNextCount, let distance = incrementsToNextMatch(), distance > 1 {
+            if !resetOnNextCount && deferredInterrupts == 0, let distance = incrementsToNextMatch(), distance > 1 {
                 let skip = min(ticks / period, distance - 1)
                 counter &+= UInt32(truncatingIfNeeded: skip)
                 ticks -= skip * period
@@ -273,6 +284,11 @@ public final class LPCTimer: WordDevice, ClockedDevice {
     }
 
     private func incrementCounter() {
+        if deferredInterrupts != 0 {
+            interruptFlags |= deferredInterrupts
+            deferredInterrupts = 0
+            system?.setPending(irq: irq)
+        }
         if resetOnNextCount {
             counter = 0
             resetOnNextCount = false
@@ -281,10 +297,7 @@ public final class LPCTimer: WordDevice, ClockedDevice {
         }
         for i in 0..<4 where counter == match[i] {
             let actions = (matchControl >> UInt32(3 * i)) & 7
-            if actions & 1 != 0 {
-                interruptFlags |= 1 << UInt32(i)
-                system?.setPending(irq: irq)
-            }
+            if actions & 1 != 0 { deferredInterrupts |= 1 << UInt32(i) }
             if actions & 2 != 0 { resetOnNextCount = true }
             if actions & 4 != 0 { timerControl &= ~1 }
         }
@@ -293,9 +306,14 @@ public final class LPCTimer: WordDevice, ClockedDevice {
     public func cyclesUntilEvent() -> UInt64? {
         guard running else { return nil }
         var best: UInt64?
+        if deferredInterrupts != 0 {
+            let pclks = UInt64(prescale &- prescaleCounter) + 1
+            let c = max(pclks * divider - min(accumulator, pclks * divider - 1), 1)
+            best = min(best ?? c, c)
+        }
         for i in 0..<4 where (matchControl >> UInt32(3 * i)) & 1 != 0 {
             let distance = resetOnNextCount ? UInt64(match[i]) + 1 : UInt64(match[i] &- counter)
-            let increments = distance == 0 ? (UInt64(1) << 32) : distance
+            let increments = (distance == 0 ? (UInt64(1) << 32) : distance) + 1   // raised one count after the match
             let pclks = UInt64(prescale &- prescaleCounter) + 1 + (increments - 1) * (UInt64(prescale) + 1)
             let cycles = pclks * divider
             let c = cycles > accumulator ? cycles - accumulator : 1

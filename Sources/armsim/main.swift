@@ -16,6 +16,8 @@ usage: armsim [options] <program.elf | program.o | program.bin>
   --axf <file>           write the linked image as an ELF executable
   --rom <base:size>      ROM (IROM1) for linking several objects, e.g. 0x0:0x80000
   --ram <base:size>      RAM (IRAM1) for linking several objects, e.g. 0x10000000:0x8000
+  --trace-word <address> with --trace: also print that word (read without side effects)
+  --lpc17xx              LPC17xx peripherals (GPIO, timers, ...) as in the IDE, IRAM2 at 0x2007C000
   --translate <file.s>   print the GNU-syntax translation of a Keil armasm file and exit
   --map <file.map>       write an armlink-style map (also removes unused sections, like armlink)
   --list <file.lst>      with --assemble (given before it): also write a Keil-style listing
@@ -56,6 +58,8 @@ var base: UInt32?
 var maxInstructions: UInt64 = 100_000_000
 var breakSpecs: [String] = []
 var trace = false
+var lpc17xx = false
+var traceWord: UInt32?
 var semihosting = true
 
 while !arguments.isEmpty {
@@ -83,6 +87,10 @@ while !arguments.isEmpty {
         maxInstructions = parsed
     case "--break": breakSpecs.append(value())
     case "--trace": trace = true
+    case "--lpc17xx": lpc17xx = true
+    case "--trace-word":
+        guard let address = parseNumber(value()) else { fail("bad --trace-word") }
+        traceWord = address
     case "--no-semihost": semihosting = false
     case "--axf": axfPath = value()
     case "--rom":
@@ -172,6 +180,11 @@ if paths.count > 1 || layoutGiven {
     sim = Simulator(arch: arch)
 }
 sim.cpu.semihostingEnabled = semihosting
+if lpc17xx {
+    if sim.memory.region(containing: 0x2007_C000) == nil { sim.memory.addRAM(name: "IRAM2", base: 0x2007_C000, size: 0x8000) }
+    _ = LPC17xx.install(on: sim)
+    sim.memory.addMMIOFillingGaps(name: "Peripherals", base: 0x4000_0000, size: 0x2000_0000, device: GenericPeripheralDevice())
+}
 
 do {
     if paths.count == 1 && layoutGiven && bytes.count > 17 && bytes[0] == 0x7F && bytes[16] == 2 {
@@ -232,7 +245,8 @@ if trace {
     while count < maxInstructions {
         let pc = sim.cpu.pc
         let label = sim.image?.symbol(containing: pc).map { " <\($0.name)+0x\(String(pc - $0.address, radix: 16))>" } ?? ""
-        print(String(format: "0x%08X %llu%@", pc, sim.cpu.cycles, label))
+        let word = traceWord.map { " " + String(sim.memory.peekRegister($0, size: 4) ?? 0) } ?? ""
+        print(String(format: "0x%08X %llu%@%@", pc, sim.cpu.cycles, word, label))
         reason = sim.cpu.run(maxInstructions: 1)
         count += 1
         if reason != .instructionLimit { break }

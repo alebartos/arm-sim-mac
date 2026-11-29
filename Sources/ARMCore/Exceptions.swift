@@ -268,8 +268,26 @@ extension CPU {
         r[15] = vector & ~1
         // µVision counts the entry overlapped with the instruction during which the exception was taken: that
         // instruction + entry = 11 states (SVC 1 + 10, LDR / STR 2 + 9; measured).
-        cycles &+= 11 - min(lastInstructionCycles, 10)
+        // An exception that was already pending (masked) before that instruction gets the full 11 (CPSIE + 11);
+        // a tail-chained one costs only what the exception return counted (3).
+        if tailChaining {
+            tailChaining = false
+        } else {
+            // After the instruction during which the exception arrived (measured on µVision, timer / SysTick /
+            // SVC / PendSV): 10 after a 1-cycle instruction, 9 after a longer one, 12 after a taken branch,
+            // divide cycles + 9 after SDIV / UDIV; 11 when it was already pending (e.g. after CPSIE).
+            let entry: UInt64
+            if pendingBeforeInstruction || lastInstructionReturned { entry = 11 }   // also: arrived during an exception return
+            else if lastInstructionBranched { entry = 12 }
+            else if lastInstructionDivided { entry = lastInstructionCycles + 9 }
+            else { entry = lastInstructionCycles <= 1 ? 10 : 9 }
+            cycles &+= entry
+        }
         lastInstructionCycles = 0
+        lastInstructionBranched = false
+        lastInstructionReturned = false
+        lastInstructionDivided = false
+        pendingBeforeInstruction = false
     }
 
     /// Unstack after a branch to EXC_RETURN in handler mode.
@@ -322,7 +340,14 @@ extension CPU {
             if system.scr & 2 != 0 { sleeping = true }
         }
         exclusiveMonitor = false
-        cycles &+= 10
+        lastInstructionReturned = true
+        // Tail chaining (µVision): another exception taken right away costs 3 instead of exit 10 + entry.
+        if system.anyPending && exceptionToTake() != nil {
+            tailChaining = true
+            cycles &+= 3
+        } else {
+            cycles &+= 10
+        }
     }
 
     /// Turn a synchronous fault into an exception, or lock up if that is impossible.
