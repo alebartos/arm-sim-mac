@@ -577,6 +577,35 @@ let asmTests: [AsmTest] = [
         .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     """, expect: ["r4": 0x11, "r5": 0x11, "r6": 0x11, "r7": 0x2003_FFF8, "spDelta": 0], thumb1Only: true),
 
+    AsmTest(name: "MSR / MRS MSP and PSP inside an SVC handler", body: """
+        ldr r0, =0xE000ED08
+        ldr r1, =vectors
+        str r1, [r0]
+        svc #0
+        bkpt #0
+        .global svc_handler3
+        .thumb_func
+    svc_handler3:
+        ldr r0, =0x20001000
+        msr psp, r0
+        mrs r4, psp
+        mrs r1, msp
+        ldr r0, =0x20002000
+        msr msp, r0
+        mov r5, sp
+        mrs r6, msp
+        msr msp, r1
+        mov r7, sp
+        subs r7, r7, r1
+        bx lr
+        .ltorg
+        .balign 128
+    vectors:
+        .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        .word svc_handler3
+        .word 0, 0, 0, 0
+    """, expect: ["r4": 0x2000_1000, "r5": 0x2000_2000, "r6": 0x2000_2000, "r7": 0, "spDelta": 0]),
+
     AsmTest(name: "thread mode on PSP (EXC_RETURN 0xFFFFFFFD)", body: """
         ldr r0, =0xE000ED08
         ldr r1, =vectors
@@ -1596,6 +1625,38 @@ func runArmasmFPUTest() throws -> String? {
     return nil
 }
 
+/// MRS / MSR with the operands swapped or SP: the same errors as armasm (checked on Keil, 2026-11-29).
+func runArmasmMSRErrorsTest() throws -> String? {
+    let source = """
+                AREA    |.text|, CODE, READONLY
+                THUMB
+f               PROC
+                TST     LR, #4
+                MSREQ   SP, PSP
+                MSRNE   SP, MSP
+                MRS     SP, PSP
+                MSR     R0, PSP
+                MSR     PSP, SP
+                MSR     LR, CONTROL
+                MSR     PSP, R0
+                MRS     R1, MSP
+                BX      LR
+                ENDP
+                END
+"""
+    let output = ArmasmAssembler.assemble(source: source, path: workDir.appendingPathComponent("msr.s").path,
+                                          options: ArmasmAssembler.Options(arch: .armv7m))
+    let expected: [Int: String] = [5: "A1715E: Special register 'SP'", 6: "A1715E: Special register 'SP'",
+                                   7: "A1477E", 8: "A1715E: Special register 'R0'", 9: "A1477E",
+                                   10: "A1715E: Special register 'LR'"]
+    let errors = output.diagnostics.filter(\.isError)
+    for (line, text) in expected where !errors.contains(where: { $0.line == line && $0.message.contains(text) }) {
+        return "line \(line): expected \"\(text)\", got \(errors.filter { $0.line == line }.map(\.message))"
+    }
+    if let extra = errors.first(where: { expected[$0.line] == nil }) { return "unexpected error line \(extra.line): \(extra.message)" }
+    return nil
+}
+
 /// The LandTiger course template (01_SVC) must link to the same bytes as Keil's own SVC.axf.
 func runKeilTemplateTest(source: String = "templates/01_SVC/Source/template.s", axf: String = "templates/01_SVC/Objects/SVC.axf") throws -> String? {
     let output = ArmasmAssembler.assemble(fileAt: source)
@@ -1682,6 +1743,7 @@ where FileManager.default.fileExists(atPath: axf) {
 }
 report("[M0] encoder vs clang (\(encoderCorpusM0.count) instructions)") { try runEncoderCorpus(encoderCorpusM0, profile: profiles[1]) }
 report("[M4F] native: Keil-syntax FPU + DSP program (VLDR literal, implicit IT on VADDGT)") { try runArmasmFPUTest() }
+report("[M3] native: MSR / MRS with swapped operands or SP give armasm's errors") { try runArmasmMSRErrorsTest() }
 report("[M4F] encoder vs clang, DSP + FPU (\(encoderCorpusM4F.count) instructions)") { try runEncoderCorpus(encoderCorpusM4F, profile: profiles[3]) }
 
 print("\n== Differential C tests (simulator vs native Mac)")

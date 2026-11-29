@@ -1097,8 +1097,23 @@ private struct Encoder {
         return (sysm, mask)
     }
 
+    /// armasm's errors for a core register where a special register goes, and for SP / PC operands.
+    private func checkSpecialOperands(core: Int, special: Int) throws {
+        if case .reg(let r) = ops[special] {
+            throw fail("A1715E: Special register '\(r == 13 ? "SP" : r == 14 ? "LR" : r == 15 ? "PC" : "R\(r)")' not defined on target architecture")
+        }
+        if case .name(let raw) = ops[special], Self.specialRegisters[raw] == nil,
+           ["SP", "LR", "PC"].contains(raw) || (raw.first == "R" && Int(raw.dropFirst()).map { (0...15).contains($0) } == true) {
+            throw fail("A1715E: Special register '\(raw)' not defined on target architecture")
+        }
+        if case .reg(let r) = ops[core], r == 13 || r == 15 {
+            throw fail("A1477E: This register combination results in UNPREDICTABLE behaviour")
+        }
+    }
+
     func mrs() throws -> AsmEncoded {
         try expectCount(2...2)
+        try checkSpecialOperands(core: 0, special: 1)
         let rd = try reg(0)
         let (sysm, _) = try specialRegister(1)
         return ThumbEncoder.t32(0xF3EF, 0x8000 | UInt32(rd) << 8 | sysm)
@@ -1106,6 +1121,17 @@ private struct Encoder {
 
     func msr() throws -> AsmEncoded {
         try expectCount(2...2)
+        if case .name(let raw) = ops[1], Self.specialRegisters[raw] != nil {
+            // Operands swapped ("MSR SP, PSP"): armasm names the first one.
+            var first = "?"
+            switch ops[0] {
+            case .name(let n): first = n
+            case .reg(let r): first = r == 13 ? "SP" : r == 14 ? "LR" : r == 15 ? "PC" : "R\(r)"
+            default: break
+            }
+            throw fail("A1715E: Special register '\(first)' not defined on target architecture")
+        }
+        try checkSpecialOperands(core: 1, special: 0)
         let (sysm, mask) = try specialRegister(0)
         let rn = try reg(1)
         return ThumbEncoder.t32(0xF380 | UInt32(rn), 0x8000 | mask << 10 | sysm)

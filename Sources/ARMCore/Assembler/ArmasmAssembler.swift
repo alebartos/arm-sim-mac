@@ -1073,7 +1073,8 @@ private final class Assembly: ExprEnvironment {
             let nameOperand: Bool
             switch mnemonic {
             case "MRS": nameOperand = index == 1
-            case "MSR": nameOperand = index == 0
+            // MSR: also a special register written second ("MSR SP, PSP"), so the encoder reports it as armasm does.
+            case "MSR": nameOperand = index == 0 || ["APSR", "IAPSR", "EAPSR", "XPSR", "PSR", "IPSR", "EPSR", "IEPSR", "MSP", "PSP", "PRIMASK", "BASEPRI", "BASEPRI_MAX", "FAULTMASK", "CONTROL"].contains(upper)
             case "CPSIE", "CPSID", "DMB", "DSB", "ISB": nameOperand = true
             case "VMRS", "VMSR": nameOperand = ["FPSCR", "APSR_NZCV"].contains(upper)
             default: nameOperand = false
