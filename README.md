@@ -88,7 +88,7 @@ release page opens so you can install the update by hand.
 
 ```sh
 ./scripts/make-app.sh          # creates build/ARM Sim.app
-./scripts/make-dmg.sh v0.5.3   # also packs it into build/ARM-Sim-v0.5.3-macOS.dmg
+./scripts/make-dmg.sh v0.5.4   # also packs it into build/ARM-Sim-v0.5.4-macOS.dmg
 open "build/ARM Sim.app"
 ```
 
