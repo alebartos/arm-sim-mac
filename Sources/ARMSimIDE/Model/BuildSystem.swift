@@ -70,6 +70,9 @@ final class BuildSystem {
     /// Translated armasm file -> original source (for diagnostics and debug lines).
     private var pathRemap: [String: String] = [:]
     private var outputFolderName = "Objects"
+    /// Set when the device pack, which holds the device header, can't be found.
+    private var missingPackHint: String?
+    private var headerNotFound = false
 
     init(log: @escaping (LogLine) -> Void) {
         self.log = log
@@ -289,10 +292,14 @@ final class BuildSystem {
                 flags.append("-I" + rte.appendingPathComponent(folder).path)
             }
         }
-        if project.options.packID != nil || DeviceInfo.all.first(where: { $0.name == project.options.device }) == nil,
-           let info = PackManager.compileInfo(device: project.options.device, packID: project.options.packID) {
-            flags.append("-I" + info.includeDir.path)
-            if let define = info.define, !define.isEmpty { flags.append("-D" + define) }
+        if project.options.packID != nil || DeviceInfo.all.first(where: { $0.name == project.options.device }) == nil {
+            if let info = PackManager.compileInfo(device: project.options.device, packID: project.options.packID) {
+                flags.append("-I" + info.includeDir.path)
+                if let define = info.define, !define.isEmpty { flags.append("-D" + define) }
+            } else {
+                let pack = project.options.packID.map { $0.split(separator: ".").prefix(2).joined(separator: ".") }
+                missingPackHint = "*** Device pack \(pack.map { "'\($0)' " } ?? "")for '\(project.options.device)' is not installed."
+            }
         }
         let libc = objectsDir.appendingPathComponent(".armsim_include")
         try? FileManager.default.createDirectory(at: libc, withIntermediateDirectories: true)
@@ -362,7 +369,9 @@ final class BuildSystem {
         let kindText = String(line[kindRange])
         let kind: LogLine.Kind
         switch kindText {
-        case "error", "fatal error": kind = .error; errors += 1
+        case "error", "fatal error":
+            kind = .error; errors += 1
+            if line.hasSuffix("file not found") { headerNotFound = true }
         case "warning": kind = .warning; warnings += 1
         default: kind = .normal
         }
@@ -372,6 +381,17 @@ final class BuildSystem {
     }
 
     private func finish(start: Date, name: String?) {
+        if headerNotFound, let missingPackHint {
+            log(LogLine(text: missingPackHint, kind: .error))
+            for step in ["To install it (needs an Internet connection, once only):",
+                         "  1. Open Project > Manage > Pack Installer.",
+                         "  2. Press the green refresh button (Check for Updates) and wait until it ends.",
+                         "  3. Type the device name in Search and select the device on the left.",
+                         "  4. In the Packs tab on the right, press Install next to the pack.",
+                         "  5. When it says \"Up to date\", rebuild the project."] {
+                log(LogLine(text: step))
+            }
+        }
         if let name {
             log(LogLine(text: "\"\(outputFolderName)/\(name).axf\" - \(errors) Error(s), \(warnings) Warning(s).",
                         kind: errors > 0 ? .error : .normal))

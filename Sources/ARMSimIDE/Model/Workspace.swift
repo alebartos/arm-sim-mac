@@ -336,6 +336,9 @@ final class Workspace: ObservableObject {
             options.apply(.pack(packDevice))
             // Keep the memory layout configured in the µVision project.
             (options.romBase, options.romSize, options.ramBase, options.ramSize, options.ram2, options.xtalMHz) = memory
+        } else {
+            // Pack not installed yet: the build looks it up again, so installing it needs no reopening.
+            options.packID = text(".//TargetCommonOption/PackID").flatMap { $0.isEmpty ? nil : $0 }
         }
         // Floating Point Hardware: 2 = single precision (1 = not used).
         if let vp = Int(text(".//TargetArmAds/ArmAdsMisc/RvdsVP") ?? ""), DeviceInfo.forTarget(options).hasFPU {
