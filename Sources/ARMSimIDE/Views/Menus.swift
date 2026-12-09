@@ -195,7 +195,7 @@ struct DebugMenuItems: View {
         Button("Start/Stop Debug Session") { ws.toggleDebugSession() }.keyboardShortcut(functionKey(5), modifiers: [.command])
         Button("Energy Measurement without Debug") {}.disabled(true)
         Divider()
-        Button("Reset CPU") { ws.debugger.reset() }.disabled(!stopped)
+        Button("Reset CPU") { ws.debugger.reset() }.disabled(!debugging)
         Divider()
         Button("Run") { ws.debugger.run() }.keyboardShortcut(functionKey(5), modifiers: []).disabled(!stopped)
         Button("Stop") { ws.debugger.stop() }.disabled(!(debugging && ws.debugger.isRunning))

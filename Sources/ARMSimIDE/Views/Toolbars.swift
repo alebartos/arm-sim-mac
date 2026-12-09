@@ -207,7 +207,7 @@ struct DebugToolbar: View {
         HStack(spacing: 1) {
             ToolbarGrip()
             ToolButton(icon: "arrow.counterclockwise", help: "Reset", label: "RST", tint: Color(red: 0.7, green: 0.1, blue: 0.1),
-                       enabled: stopped) { debugger.reset() }
+                       enabled: workspace.mode == .debug) { debugger.reset() }
             ToolbarDivider()
             ToolButton(icon: "text.line.first.and.arrowtriangle.forward", help: "Run (F5)", tint: Color(red: 0.1, green: 0.4, blue: 0.75),
                        enabled: stopped) { debugger.run() }

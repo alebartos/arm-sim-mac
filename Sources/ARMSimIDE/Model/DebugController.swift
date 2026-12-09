@@ -184,6 +184,13 @@ final class DebugController: ObservableObject {
     var remoteSettings: GDBServerSettings?
     private let stopLock = NSLock()
     private var _stopRequested = false
+    /// Reset pressed while running: `execute` resets and runs again instead of stopping.
+    private var resetRequested = false
+    private func takeResetRequest() -> Bool {
+        stopLock.lock(); defer { stopLock.unlock() }
+        defer { resetRequested = false }
+        return resetRequested
+    }
     var stopRequested: Bool {
         get { stopLock.lock(); defer { stopLock.unlock() }; return _stopRequested }
         set { stopLock.lock(); _stopRequested = newValue; stopLock.unlock() }
@@ -350,7 +357,14 @@ final class DebugController: ObservableObject {
     // MARK: Execution control (all CPU access happens on `queue`)
 
     func reset() {
-        guard isActive, !isRunning else { return }
+        guard isActive else { return }
+        if isRunning {
+            // As µVision's RST and the board's RESET button: reset and keep running (see `execute`).
+            LogicAnalyzer.shared.reset()
+            stopLock.lock(); resetRequested = true; stopLock.unlock()
+            stop()
+            return
+        }
         LogicAnalyzer.shared.reset()
         queue.async { [weak self] in
             guard let self else { return }
@@ -477,7 +491,12 @@ final class DebugController: ObservableObject {
         stopRequested = false
         queue.async { [weak self] in
             guard let self else { return }
-            let message = body(self)
+            var message = body(self)
+            while self.takeResetRequest() {
+                if self.remote != nil { self.resetRemoteOnQueue() } else { self.resetOnQueue() }
+                self.stopRequested = false
+                message = body(self)
+            }
             if self.remote != nil { self.publishRemote(stopMessage: message) } else { self.publish(stopMessage: message) }
         }
     }

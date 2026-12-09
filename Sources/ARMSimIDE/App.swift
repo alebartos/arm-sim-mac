@@ -324,6 +324,14 @@ extension SmokeTest {
                     d.execute(command: String(command), workspace: ws)
                 }
                 d.run()
+                // ARMSIM_SMOKE_RESET=<s>: press RST while running; the program must restart and keep running.
+                if let at = ProcessInfo.processInfo.environment["ARMSIM_SMOKE_RESET"].flatMap(Double.init) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                        say("reset while running (running: \(d.isRunning), cycles \(d.snapshot.cycles))")
+                        d.reset()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { say("after reset: running \(d.isRunning), cycles \(d.snapshot.cycles)") }
+                    }
+                }
                 // Touch script "x,y;x,y;...": each point held 0.4 s, then released 0.4 s.
                 let touches = (ProcessInfo.processInfo.environment["ARMSIM_SMOKE_TOUCH"] ?? "").split(separator: ";")
                     .compactMap { pair -> (x: Int, y: Int)? in
