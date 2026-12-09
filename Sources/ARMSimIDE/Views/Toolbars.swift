@@ -20,6 +20,8 @@ final class WindowLayout: ObservableObject {
     @Published var bottomRightTab = 0
     /// Edit mode: 0 Project, 1 Books, 2 Functions, 3 Templates. Debug mode: 0 Project, 1 Registers, 2 Symbols.
     @Published var leftTab = 0
+    /// Claude assistant, docked on the right of the main window (as the VS Code side bar).
+    @Published var showClaude = false
 
     /// View ▸ Analysis Windows ▸ Logic Analyzer.
     func openLogicAnalyzer() {
@@ -47,6 +49,7 @@ final class WindowLayout: ObservableObject {
 struct FileToolbar: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var bookmarks = Bookmarks.shared
+    @ObservedObject var layout = WindowLayout.shared
     @LocalState private var findText = ""
     @LocalState private var findHistory: [String] = []
 
@@ -106,6 +109,8 @@ struct FileToolbar: View {
             ToolbarDivider()
             ToolButton(icon: "wrench.adjustable", help: "Configuration…") { workspace.showConfiguration = true }
             Spacer()
+            ToolButton(icon: "sparkles", help: "Claude Assistant", tint: Color(red: 0.8, green: 0.45, blue: 0.25),
+                       active: layout.showClaude) { layout.showClaude.toggle() }
         }
         .frame(height: 26)
     }

@@ -1,12 +1,21 @@
 import SwiftUI
 
-/// Window ▸ View ▸ Claude Assistant: chat with Claude Code about the open project and debug session.
+/// View ▸ Claude Assistant, docked on the right of the main window: chat with Claude Code about the open project and debug session.
 struct ClaudePanel: View {
     @ObservedObject var assistant = ClaudeAssistant.shared
     @LocalState private var message = ""
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Text("CLAUDE").font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
+                Spacer()
+                Button { WindowLayout.shared.showClaude = false } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless).help("Close")
+            }
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(UVColors.chrome)
+            .overlay(Rectangle().frame(height: 1).foregroundColor(UVColors.border), alignment: .bottom)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -46,7 +55,7 @@ struct ClaudePanel: View {
             .padding(8)
         }
         .font(.system(size: 12))
-        .frame(minWidth: 360, minHeight: 420)
+        .background(Color.white)
     }
 
     private func send() {

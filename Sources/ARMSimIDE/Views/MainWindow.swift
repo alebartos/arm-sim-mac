@@ -23,20 +23,28 @@ struct MainWindow: View {
             .background(UVColors.toolbar)
             .overlay(Rectangle().frame(height: 1).foregroundColor(UVColors.border), alignment: .bottom)
 
-            VSplitView {
-                HSplitView {
-                    if showLeft {
-                        leftPane
-                            .frame(minWidth: 240, idealWidth: 245, maxWidth: 500)
+            HSplitView {
+                VSplitView {
+                    HSplitView {
+                        if showLeft {
+                            leftPane
+                                .frame(minWidth: 240, idealWidth: 245, maxWidth: 500)
+                        }
+                        centerPane
+                            .frame(minWidth: 300, maxWidth: .infinity)
+                            .layoutPriority(1)
                     }
-                    centerPane
-                        .frame(minWidth: 300, maxWidth: .infinity)
-                        .layoutPriority(1)
+                    .frame(minHeight: 200, maxHeight: .infinity)
+                    .layoutPriority(1)
+                    bottomPane
+                        .frame(minHeight: 170, idealHeight: 220)
                 }
-                .frame(minHeight: 200, maxHeight: .infinity)
+                .frame(minWidth: 400, maxWidth: .infinity)
                 .layoutPriority(1)
-                bottomPane
-                    .frame(minHeight: 170, idealHeight: 220)
+                if layout.showClaude {
+                    ClaudePanel()
+                        .frame(minWidth: 280, idealWidth: 360, maxWidth: 700)
+                }
             }
             if layout.showStatusBar { StatusBar(workspace: workspace) }
         }

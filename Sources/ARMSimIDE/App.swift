@@ -48,8 +48,6 @@ struct ARMSimApp: App {
         Window("A/D Converter", id: "adc") { ADCWindow() }
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
             .windowResizability(.contentSize)
-        Window("Claude", id: "claude") { ClaudePanel() }
-            .commandsRemoved()   // µVision lists only the editor documents in the Window menu
         Window("LandTiger Board", id: "landtiger") { LandTigerWindow() }
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
         Window("Code Coverage", id: "coverage") { CodeCoverageWindow() }
@@ -525,6 +523,7 @@ extension SmokeTest {
                 WindowLayout.shared.openLogicAnalyzer()
             }
         }
+        if ProcessInfo.processInfo.environment["ARMSIM_SHOT_CLAUDE"] != nil { WindowLayout.shared.showClaude = true }
         // ARMSIM_SHOT_MEMORY=<address>: Memory 1 address.
         if let address = ProcessInfo.processInfo.environment["ARMSIM_SHOT_MEMORY"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { UserDefaults.standard.set(address, forKey: "memoryAddress") }

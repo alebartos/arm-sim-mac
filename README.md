@@ -41,7 +41,7 @@ It has been tested mainly on the LPC1768 / LandTiger projects of the Politecnico
 - Debugging through a GDB server instead of the simulator (see below).
 
 ### Claude assistant
-- **View ▸ Claude Assistant** opens a chat with Claude about the open project, the build output and, in a debug session, the registers, memory and peripheral registers. ARM Sim runs [Claude Code](https://claude.com/claude-code) with your own Claude account, as the Claude Code extension of VS Code does, and asks you in a dialog before Claude edits a file or runs a command. Install Claude Code and log in once with `claude` in Terminal.
+- **View ▸ Claude Assistant** (or the ✦ button at the right of the File toolbar) opens a side panel on the right of the main window, as the VS Code side bar, to chat with Claude about the open project, the build output and, in a debug session, the registers, memory and peripheral registers. ARM Sim runs [Claude Code](https://claude.com/claude-code) with your own Claude account, as the Claude Code extension of VS Code does, and asks you in a dialog before Claude edits a file or runs a command. Install Claude Code and log in once with `claude` in Terminal.
 
 ### 3D LandTiger board
 
