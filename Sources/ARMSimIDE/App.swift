@@ -35,13 +35,21 @@ struct ARMSimApp: App {
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
             .windowResizability(.contentSize)
         WindowGroup("Timer", id: "timer", for: Int.self) { $index in TimerWindow(index: index ?? 0) }
+            .commandsRemoved()   // µVision lists only the editor documents in the Window menu
+            .windowResizability(.contentSize)
         WindowGroup("UART", id: "uart", for: Int.self) { $index in
             UARTWindow(index: index ?? 0).navigationTitle(UARTWindow.title(index ?? 0))
         }
-        Window("Repetitive Interrupt Timer", id: "rit") { RITWindow() }.windowResizability(.contentSize)
-        Window("A/D Converter", id: "adc") { ADCWindow() }.windowResizability(.contentSize)
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
             .windowResizability(.contentSize)
+        Window("Repetitive Interrupt Timer", id: "rit") { RITWindow() }
+            .commandsRemoved()   // µVision lists only the editor documents in the Window menu
+            .windowResizability(.contentSize)
+        Window("A/D Converter", id: "adc") { ADCWindow() }
+            .commandsRemoved()   // µVision lists only the editor documents in the Window menu
+            .windowResizability(.contentSize)
+        Window("Claude", id: "claude") { ClaudePanel() }
+            .commandsRemoved()   // µVision lists only the editor documents in the Window menu
         Window("LandTiger Board", id: "landtiger") { LandTigerWindow() }
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
         Window("Code Coverage", id: "coverage") { CodeCoverageWindow() }
@@ -306,6 +314,7 @@ extension SmokeTest {
         if useKeil { ws.startDebugWithKeilImage() } else { ws.toggleDebugSession() }
         var steps = 0
         var waits = 0
+        var claudeAsked = false
         func stepLoop() {
             if d.isRunning {
                 // A step that never ends (e.g. "B ." stepping onto itself): stop it like the user would.
@@ -356,6 +365,19 @@ extension SmokeTest {
                     d.stop()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: stepLoop)
                 }
+                return
+            }
+            // ARMSIM_SMOKE_CLAUDE=<question>: ask the Claude assistant in the stopped debug session, print the transcript.
+            if steps > 16, let question = ProcessInfo.processInfo.environment["ARMSIM_SMOKE_CLAUDE"], !claudeAsked {
+                claudeAsked = true
+                let assistant = ClaudeAssistant.shared
+                assistant.send(question)
+                func wait() {
+                    if assistant.isBusy { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: wait); return }
+                    for entry in assistant.transcript { say("claude \(entry.kind): \(entry.text)") }
+                    stepLoop()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: wait)
                 return
             }
             if steps > 16 {

@@ -349,6 +349,7 @@ struct ViewMenuItems: View {
         Toggle("Build Output Window", isOn: $layout.showBuildOutput)
         Button("Error List Window") {}.disabled(true)
         Button("Find In Files Window") { FindInFiles.shared.showResults = true }
+        Button("Claude Assistant") { openWindow(id: "claude") }
         if debugging {
         Divider()
         Group {

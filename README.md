@@ -40,6 +40,9 @@ It has been tested mainly on the LPC1768 / LandTiger projects of the Politecnico
 - "Start Debug Session with Keil Image" debugs an `.axf` built by µVision, without rebuilding it.
 - Debugging through a GDB server instead of the simulator (see below).
 
+### Claude assistant
+- **View ▸ Claude Assistant** opens a chat with Claude about the open project, the build output and, in a debug session, the registers, memory and peripheral registers. ARM Sim runs [Claude Code](https://claude.com/claude-code) with your own Claude account, as the Claude Code extension of VS Code does, and asks you in a dialog before Claude edits a file or runs a command. Install Claude Code and log in once with `claude` in Terminal.
+
 ### 3D LandTiger board
 
 The LandTiger window has a **3D** tab that shows the board as the course's LandTiger Emulator does: the TFT shows the simulated display, LD4-LD11 light up, and you click the buttons, the joystick and the touch panel and drag the potentiometer. Drag the board to turn it and scroll to zoom.
