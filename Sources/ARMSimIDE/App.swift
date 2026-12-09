@@ -35,6 +35,11 @@ struct ARMSimApp: App {
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
             .windowResizability(.contentSize)
         WindowGroup("Timer", id: "timer", for: Int.self) { $index in TimerWindow(index: index ?? 0) }
+        WindowGroup("UART", id: "uart", for: Int.self) { $index in
+            UARTWindow(index: index ?? 0).navigationTitle(UARTWindow.title(index ?? 0))
+        }
+        Window("Repetitive Interrupt Timer", id: "rit") { RITWindow() }.windowResizability(.contentSize)
+        Window("A/D Converter", id: "adc") { ADCWindow() }.windowResizability(.contentSize)
             .commandsRemoved()   // µVision lists only the editor documents in the Window menu
             .windowResizability(.contentSize)
         Window("LandTiger Board", id: "landtiger") { LandTigerWindow() }
@@ -627,6 +632,9 @@ extension SmokeTest {
                 case "toolbox": view = AnyView(ToolboxWindow())
                 case "lasetup": view = AnyView(LogicAnalyzerSetup(analyzer: LogicAnalyzer.shared))
                 case "packs": view = AnyView(PackInstallerView().frame(width: 1280, height: 720))
+                case "rit": view = AnyView(RITWindow())
+                case "adc": view = AnyView(ADCWindow())
+                case "uart0", "uart1", "uart2", "uart3": view = AnyView(UARTWindow(index: index))
                 default: view = name.hasPrefix("timer") ? AnyView(TimerWindow(index: index)) : AnyView(GPIOWindow(port: index))
                 }
                 let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))

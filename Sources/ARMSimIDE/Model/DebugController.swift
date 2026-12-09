@@ -109,6 +109,13 @@ final class DebugController: ObservableObject {
         inject { lpc.touch.point = clamped }
     }
 
+    /// AIN0-7 in volts (0...3.3 V), as the A/D Converter window and the AINn VTREGs.
+    func setAnalogInput(_ channel: Int, volts: Double) {
+        guard let lpc, (0..<8).contains(channel) else { return }
+        let raw = UInt16(max(0, min(4095, (volts / 3.3 * 4095).rounded())))
+        inject { lpc.adc.inputs[channel] = raw }
+    }
+
     func setPotentiometer(_ value: Double) {
         potentiometer = min(max(value, 0), 1)
         guard let lpc else { return }

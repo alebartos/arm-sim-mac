@@ -287,7 +287,7 @@ struct PeripheralsMenu: View {
                 Button("Port 2") { svd("GPIOINT") }
             }
             Menu("UART") {
-                ForEach(0..<4) { n in Button("UART \(n)") { svd("UART\(n)") } }
+                ForEach(0..<4) { n in Button("UART \(n)") { openWindow(id: "uart", value: n) } }
             }
             Menu("CAN") {
                 Button("CAN Controller 1") { svd("CAN1") }
@@ -305,7 +305,7 @@ struct PeripheralsMenu: View {
             Menu("Timer") {
                 ForEach(0..<4) { n in Button("Timer \(n)") { openWindow(id: "timer", value: n) } }
             }
-            Button("Repetitive Interrupt Timer") { svd("RITIMER") }
+            Button("Repetitive Interrupt Timer") { openWindow(id: "rit") }
             Menu("Pulse Width Modulator") {
                 Button("PWM 1") { svd("PWM1") }
             }
@@ -313,7 +313,7 @@ struct PeripheralsMenu: View {
             Button("Quadrature Encoder Interface") { svd("QEI") }
             Button("Real Time Clock") { svd("RTC") }
             Button("Watchdog Timer") { svd("WDT") }
-            Button("A/D Converter") { svd("ADC") }
+            Button("A/D Converter") { openWindow(id: "adc") }
             Button("D/A Converter") { svd("DAC") }
             Divider()
             Button("LandTiger Board") { openWindow(id: "landtiger") }

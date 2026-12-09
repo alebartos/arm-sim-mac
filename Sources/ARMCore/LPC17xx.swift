@@ -33,7 +33,7 @@ public class WordDevice: MMIODevice {
 }
 
 public enum LPCPeripheralClock: Int, CaseIterable {
-    case timer0, timer1, timer2, timer3, rit, adc, dac, pwm1
+    case timer0, timer1, timer2, timer3, rit, adc, dac, pwm1, uart0, uart1, uart2, uart3
 }
 
 // MARK: - System control (0x400FC000)
@@ -117,6 +117,10 @@ public final class LPCSystemControl: WordDevice {
         case .adc: field = ((registers[0x1A8] ?? 0) >> 24) & 3
         case .dac: field = ((registers[0x1A8] ?? 0) >> 22) & 3
         case .pwm1: field = ((registers[0x1A8] ?? 0) >> 12) & 3
+        case .uart0: field = ((registers[0x1A8] ?? 0) >> 6) & 3
+        case .uart1: field = ((registers[0x1A8] ?? 0) >> 8) & 3
+        case .uart2: field = ((registers[0x1AC] ?? 0) >> 16) & 3
+        case .uart3: field = ((registers[0x1AC] ?? 0) >> 18) & 3
         }
         return [4, 1, 2, 8][Int(field)]
     }
@@ -607,10 +611,13 @@ public final class LPCUART: WordDevice {
     public var onTransmit: ((UInt8) -> Void)?
     private var receiveQueue: [UInt8] = []
     private var interruptEnable: UInt32 = 0
-    private var lineControl: UInt32 = 0x03
+    private var lineControl: UInt32 = 0x00
     private var divisorLow: UInt32 = 1
     private var divisorHigh: UInt32 = 0
-    private var other: [UInt32: UInt32] = [:]
+    private var other: [UInt32: UInt32] = [0x28: 0x10, 0x30: 0x80] // reset values: FDR, TER
+
+    /// DLL / DLM whatever DLAB is (UART window).
+    public var divisorLatch: (low: UInt32, high: UInt32) { (divisorLow, divisorHigh) }
 
     init(index: Int, irq: Int) {
         self.index = index
@@ -631,10 +638,11 @@ public final class LPCUART: WordDevice {
             if dlab { return divisorLow }
             return receiveQueue.isEmpty ? 0 : UInt32(receiveQueue.removeFirst())
         case 0x04: return dlab ? divisorHigh : interruptEnable
-        case 0x08: // IIR: RDA pending (0x4) or THRE (0x2), else no interrupt (1)
-            if !receiveQueue.isEmpty && interruptEnable & 1 != 0 { return 0xC4 }
-            if interruptEnable & 2 != 0 { return 0xC2 }
-            return 0xC1
+        case 0x08: // IIR: RDA pending (0x4) or THRE (0x2), else no interrupt (1); bits 6-7 = FIFOs enabled (FCR bit 0)
+            let fifo: UInt32 = (other[0x08] ?? 0) & 1 != 0 ? 0xC0 : 0
+            if !receiveQueue.isEmpty && interruptEnable & 1 != 0 { return fifo | 0x4 }
+            if interruptEnable & 2 != 0 { return fifo | 0x2 }
+            return fifo | 0x1
         case 0x0C: return lineControl
         case 0x14: return 0x60 | (receiveQueue.isEmpty ? 0 : 1) // LSR: THRE | TEMT | RDR
         default: return other[offset] ?? 0
