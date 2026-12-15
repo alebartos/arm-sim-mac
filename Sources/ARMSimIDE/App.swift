@@ -354,6 +354,12 @@ extension SmokeTest {
                 let start = env["ARMSIM_SMOKE_TOUCH_START"].flatMap(Double.init) ?? 0.5
                 let hold = env["ARMSIM_SMOKE_TOUCH_HOLD"].flatMap(Double.init) ?? 0.4
                 let gap = env["ARMSIM_SMOKE_TOUCH_GAP"].flatMap(Double.init) ?? hold
+                // ARMSIM_SMOKE_KEY="index,start,hold": press board key INT0/KEY1/KEY2 for `hold` wall-clock seconds.
+                let key = (env["ARMSIM_SMOKE_KEY"] ?? "").split(separator: ",").compactMap { Double($0) }
+                if key.count == 3 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + key[1]) { d.setButton(Int(key[0]), pressed: true) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + key[1] + key[2]) { d.setButton(Int(key[0]), pressed: false) }
+                }
                 for (i, p) in touches.enumerated() {
                     let at = start + Double(i) * (hold + gap)
                     DispatchQueue.main.asyncAfter(deadline: .now() + at) { d.setTouch(p) }

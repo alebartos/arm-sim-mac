@@ -537,11 +537,24 @@ final class DebugController: ObservableObject {
         var executed: UInt64 = 0
         var lastPublish = Date()
         var first = ignoreFirstBreakpoint
+        // Real-time pacing for Run: simulated time never gets ahead of the wall clock, as on the board.
+        // Without it a WFI idle loop skips straight to the next interrupt, so a 100 ms click lasts seconds
+        // of program time (e.g. a press timed with RIT always reads as long).
+        let wallStart = Date()
+        var simSeconds = 0.0
+        var lastCycles = sim.cpu.cycles
         while executed < limit {
             if stopRequested { return nil }
             applyInjected()
             var chunk: UInt64 = condition == nil ? (sampling ? 64 : 20_000) : 1
             if let wait = scheduleSignals() { chunk = min(chunk, max(wait, 1)) }
+            let scriptEvent = sim.cpu.nextExternalEvent
+            if condition == nil, lpc != nil {
+                // WFI fast-forwards at most 5 ms per step, so the pacing below holds and a sleeping core
+                // waits for a board input (key, joystick, touch, UART) as on the board instead of stopping.
+                sim.cpu.nextExternalEvent = min(scriptEvent, sim.cpu.cycles &+ UInt64(clockHz * 0.005))
+                if sim.cpu.sleeping { chunk = 1 }
+            }
             let pc = sim.cpu.pc
             if !first && condition == nil && breakpointAddresses.contains(pc) {
                 return nil
@@ -558,8 +571,16 @@ final class DebugController: ObservableObject {
             first = false
             sampleAnalyzer(sim)
             executed &+= chunk
+            sim.cpu.nextExternalEvent = scriptEvent
             if reason != .instructionLimit { return describe(reason, pc: pc, sim: sim) }
             if let condition, condition(sim) { return nil }
+            if condition == nil {
+                simSeconds += Double(sim.cpu.cycles &- lastCycles) / clockHz
+                lastCycles = sim.cpu.cycles
+                let ahead = simSeconds - Date().timeIntervalSince(wallStart)
+                // Short naps, so Stop and board inputs still apply at once.
+                if ahead > 0.002 { Thread.sleep(forTimeInterval: min(ahead, 0.01)) }
+            }
             if condition == nil, sim.cpu.isStuckForever() {
                 let name = product?.image.symbol(containing: sim.cpu.pc)?.name
                 return String(format: "*** Program ended: endless loop at 0x%08X%@ (no interrupt or event can leave it)",
