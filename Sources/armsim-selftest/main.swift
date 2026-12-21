@@ -1185,6 +1185,37 @@ func runLPCTest(native: Bool) throws -> String? {
     return nil
 }
 
+/// One-shot timer (MCR = interrupt + reset + stop): the match interrupt comes with the timer already stopped,
+/// once per start, and never waits for the next start.
+func runTimerStopTest() throws -> String? {
+    let memory = MemoryMap()
+    memory.addRAM(name: "IRAM1", base: 0x1000_0000, size: 0x8000)
+    let sim = Simulator(arch: .armv7m, memory: memory)
+    let lpc = LPC17xx.install(on: sim)
+    let tim1: UInt32 = 0x4000_8000
+    func w(_ offset: UInt32, _ value: UInt32) throws { try memory.write(tim1 + offset, size: 4, value: value) }
+    func r(_ offset: UInt32) throws -> UInt32 { try memory.read(tim1 + offset, size: 4) }
+    try w(0x18, 100)                          // MR0
+    for (mcr, stoppedAt) in [(UInt32(7), UInt32(0)), (5, 100)] {
+        try w(0x14, mcr)
+        try w(0x04, 2)                        // TCR: reset
+        for start in 1...2 {
+            try memory.write(0xE000_E280, size: 4, value: 1 << 2)   // ICPR0: TIMER1
+            if start == 2 { try w(0x04, 2) }
+            try w(0x04, 1)
+            lpc.timers[1].tick(1)             // the enabling store does not count
+            lpc.timers[1].tick(99 * 4)
+            if try r(0) != 0 { return "MCR \(mcr), start \(start): interrupt before the match" }
+            lpc.timers[1].tick(1000 * 4)
+            if try r(0) != 1 || !sim.cpu.system.pending[16 + 2] { return "MCR \(mcr), start \(start): no interrupt after the stop" }
+            if try r(0x04) != 0 { return "MCR \(mcr): TCR \(try r(0x04)) after the match, expected 0" }
+            if try r(0x08) != stoppedAt { return "MCR \(mcr): TC \(try r(0x08)) after the stop, expected \(stoppedAt)" }
+            try w(0, 1)                       // IR: clear
+        }
+    }
+    return nil
+}
+
 /// PWM1 at register level: single edge PWM1.1 (MR1) and double edge PWM1.3 (MR2..MR3) on P2.0 / P2.2, period MR0
 /// with reset + interrupt, and the LER latch of a match register written in PWM mode.
 func runPWMTest() throws -> String? {
@@ -1714,6 +1745,7 @@ print("\n== Keil armasm syntax")
 report("[M3] armasm startup + SVC + tables (LPC1768 layout)") { try runArmasmTest(native: false) }
 
 report("[M3] LPC17xx PLL lock, TIMER0 + RIT interrupts, WFI, GPIO (LandTiger)") { try runLPCTest(native: false) }
+report("[M3] LPC17xx timer: interrupt with stop on match (one-shot)") { try runTimerStopTest() }
 report("[M3] LPC17xx PWM1: single/double edge outputs on P2, MR0 period IRQ, LER latch") { try runPWMTest() }
 
 print("\n== Native armasm assembler")

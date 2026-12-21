@@ -305,6 +305,15 @@ public final class LPCTimer: WordDevice, ClockedDevice {
             if actions & 2 != 0 { resetOnNextCount = true }
             if actions & 4 != 0 { timerControl &= ~1 }
         }
+        // Stop on match: there is no next count, so the interrupt and the reset happen now.
+        if timerControl & 1 == 0 {
+            if deferredInterrupts != 0 {
+                interruptFlags |= deferredInterrupts
+                deferredInterrupts = 0
+                system?.setPending(irq: irq)
+            }
+            if resetOnNextCount { counter = 0; resetOnNextCount = false }
+        }
     }
 
     public func cyclesUntilEvent() -> UInt64? {

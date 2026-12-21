@@ -354,11 +354,15 @@ extension SmokeTest {
                 let start = env["ARMSIM_SMOKE_TOUCH_START"].flatMap(Double.init) ?? 0.5
                 let hold = env["ARMSIM_SMOKE_TOUCH_HOLD"].flatMap(Double.init) ?? 0.4
                 let gap = env["ARMSIM_SMOKE_TOUCH_GAP"].flatMap(Double.init) ?? hold
-                // ARMSIM_SMOKE_KEY="index,start,hold": press board key INT0/KEY1/KEY2 for `hold` wall-clock seconds.
-                let key = (env["ARMSIM_SMOKE_KEY"] ?? "").split(separator: ",").compactMap { Double($0) }
-                if key.count == 3 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + key[1]) { d.setButton(Int(key[0]), pressed: true) }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + key[1] + key[2]) { d.setButton(Int(key[0]), pressed: false) }
+                // ARMSIM_SMOKE_KEY="index,start,hold;...": press board keys INT0/KEY1/KEY2 for `hold` wall-clock seconds.
+                for press in (env["ARMSIM_SMOKE_KEY"] ?? "").split(separator: ";") {
+                    let key = press.split(separator: ",").compactMap { Double($0) }
+                    guard key.count == 3 else { continue }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + key[1]) {
+                        d.setButton(Int(key[0]), pressed: true)
+                        // Scheduled from here: the timer leeway grows with the delay and would swallow a short press.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + key[2]) { d.setButton(Int(key[0]), pressed: false) }
+                    }
                 }
                 for (i, p) in touches.enumerated() {
                     let at = start + Double(i) * (hold + gap)
@@ -399,6 +403,10 @@ extension SmokeTest {
                             let bytes = d.readMemory(sym.address, count: Int(min(max(sym.size, 4), 64)))
                             say("\(name) @0x\(String(sym.address, radix: 16)): " + bytes.map { $0.map { String(format: "%02X", $0) } ?? "??" }.joined(separator: " "))
                         }
+                    }
+                    // ARMSIM_SMOKE_EVAL="a;b": values of these expressions after the run.
+                    for e in (ProcessInfo.processInfo.environment["ARMSIM_SMOKE_EVAL"] ?? "").split(separator: ";") {
+                        say("\(e) = \(d.evaluate(String(e))?.text ?? "nil")")
                     }
                     say("CAN frames: \(lpc.canBus.log.count), last: \(lpc.canBus.log.last.map { "CAN\($0.controller) id \($0.frame.id) A=\(String($0.frame.dataA, radix: 16))" } ?? "-")")
                     say(String(format: "RIT ctrl 0x%X cmp 0x%X cnt 0x%X mask 0x%X; T0 tc 0x%X", lpc.rit.controlRegister, lpc.rit.compare,
